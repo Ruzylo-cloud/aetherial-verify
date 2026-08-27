@@ -46,3 +46,45 @@ test('unknown is structurally distinguishable from a real zero', () => {
   assert.match(shown, /UNKNOWN/);
   assert.doesNotMatch(shown, /\b0\b/, 'an unknown must never print as a zero');
 });
+
+test('a 429 is retried with a delay, and a plain 4xx is not retried at all', async () => {
+  // A rate limit is not an answer about the chain, so it must be retried — but retrying it with
+  // no delay just earns another one. This is what turned every field `unknown` when the library
+  // ran from a Cloudflare Worker's shared egress IP.
+  const waits = [];
+  let calls = 0;
+  const rateLimited = async () => {
+    calls++;
+    return { ok: false, status: 429, headers: { get: () => null } };
+  };
+  const a = api.createEvmAdapter({
+    chain: 'base', url: 'https://example.invalid', fetchImpl: rateLimited,
+    retries: 2, backoffMs: 10, sleep: async (ms) => { waits.push(ms); },
+  });
+  const res = await a.call('eth_getCode', []);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /429/);
+  assert.equal(calls, 3, 'a 429 must be retried up to the retry limit');
+  assert.deepEqual(waits, [10, 20], 'each retry must back off, and back off further each time');
+
+  // A 400 is the node speaking. Retrying it wastes the budget and changes nothing.
+  let hard = 0;
+  const b = api.createEvmAdapter({
+    chain: 'base', url: 'https://example.invalid', retries: 2, backoffMs: 10,
+    sleep: async () => { throw new Error('must not sleep on a definite answer'); },
+    fetchImpl: async () => { hard++; return { ok: false, status: 400, headers: { get: () => null } }; },
+  });
+  assert.equal((await b.call('eth_getCode', [])).ok, false);
+  assert.equal(hard, 1, 'a definite 4xx must not be retried');
+});
+
+test('Retry-After is honoured and capped', async () => {
+  const waits = [];
+  const a = api.createEvmAdapter({
+    chain: 'base', url: 'https://example.invalid', retries: 1, backoffMs: 10,
+    sleep: async (ms) => { waits.push(ms); },
+    fetchImpl: async () => ({ ok: false, status: 429, headers: { get: (h) => (h === 'retry-after' ? '900' : null) } }),
+  });
+  await a.call('eth_getCode', []);
+  assert.deepEqual(waits, [5000], 'an absurd Retry-After must be capped, not obeyed literally');
+});

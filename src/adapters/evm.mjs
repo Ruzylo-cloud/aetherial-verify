@@ -49,7 +49,7 @@ export function rpcUrlFor(chain, env = process.env) {
  * @param {number} [opts.retries] - retries for transport/5xx failures only, never for RPC errors
  * @param {typeof fetch} [opts.fetchImpl]
  */
-export function createEvmAdapter({ chain, url, timeoutMs = 10_000, retries = 2, fetchImpl = globalThis.fetch, env = process.env } = {}) {
+export function createEvmAdapter({ chain, url, timeoutMs = 10_000, retries = 2, fetchImpl = globalThis.fetch, env = process.env, backoffMs = 250, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   if (!chain) throw new Error('createEvmAdapter requires a chain');
   const endpoint = url ?? rpcUrlFor(chain, env);
   let nextId = 1;
@@ -72,7 +72,19 @@ export function createEvmAdapter({ chain, url, timeoutMs = 10_000, retries = 2, 
         });
         if (!res.ok) {
           lastError = `${method}: HTTP ${res.status}`;
+          // A 4xx other than 429 is the node's definite answer. A 429 is not an answer at all —
+          // it says we asked too fast — so it is retried. It must be retried WITH A DELAY:
+          // retrying a rate limit immediately earns another rate limit, which is how a shared
+          // egress IP (a Worker, CI) turns every field into `unknown` and looks like a chain
+          // that would not speak. Honour Retry-After when the node sends one.
           if (res.status >= 400 && res.status < 500 && res.status !== 429) return { ok: false, error: lastError };
+          if (attempt < retries) {
+            const hinted = Number(res.headers?.get?.('retry-after'));
+            const waitMs = Number.isFinite(hinted) && hinted > 0
+              ? Math.min(hinted * 1000, 5_000)
+              : backoffMs * 2 ** attempt;
+            await sleep(waitMs);
+          }
           continue;
         }
         const body = await res.json();
