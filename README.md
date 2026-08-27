@@ -141,6 +141,11 @@ Every exemption is printed on each run, so they stay countable rather than accum
 The gate is mutation-tested against all four ways round it: a bare literal, a constant
 indirection, an empty marker, and a marker whose "reason" is a single word.
 
+## Design note
+
+**[Why unknown is not zero](docs/DESIGN.md)** — the reasoning behind the provenance contract,
+the three places it cost us something, and how the gate is enforced mechanically.
+
 ## Licence
 
 Apache-2.0. See [LICENSE](./LICENSE).
