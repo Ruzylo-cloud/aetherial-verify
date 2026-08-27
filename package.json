@@ -1,0 +1,33 @@
+{
+  "name": "@aetherial/verify",
+  "version": "0.1.0",
+  "description": "Sourced verification primitives for token contracts, liquidity and holders. Every result carries the call that produced it.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.mjs",
+  "bin": {
+    "aetherial-verify": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --check src/index.mjs",
+    "gate": "node tools/provenance-gate.mjs",
+    "verify": "npm run gate && npm test"
+  },
+  "keywords": [
+    "crypto",
+    "security",
+    "token",
+    "verification",
+    "defi",
+    "evm",
+    "solana"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ruzylo-cloud/aetherial-verify"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,27 @@
+# The suite is fully offline, so CI needs no secrets, no RPC URLs and no network access.
+# That is a deliberate property: a contributor's PR must be verifiable without handing it keys.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Syntax-check every source file
+        run: for f in $(find src -name '*.mjs'); do node --check "$f" || exit 1; done
+      - name: Test
+        run: npm test
+      - name: Provenance gate — a negative must be established, not defaulted
+        run: npm run gate
